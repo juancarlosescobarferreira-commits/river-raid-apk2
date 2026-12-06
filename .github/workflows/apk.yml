@@ -1,0 +1,301 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Aceitar licenças do Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Criar projeto Android em volta do jogo
+        run: |
+          set -e
+          mkdir -p app/src/main/assets app/src/main/java/com/riverraid/port
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="pt-BR"><head><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+          <meta name="mobile-web-app-capable" content="yes">
+          <meta name="apple-mobile-web-app-capable" content="yes">
+          <meta name="apple-mobile-web-app-title" content="River Raid">
+          <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+          <meta name="theme-color" content="#000000">
+          <title>River Raid – port</title>
+          <style>
+          :root{--bg:#eceff1;--btn:#b0bec5;--on:#78909c;--fg:#111;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+          @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111;--btn:#37474f;--on:#78909c;--fg:#eee}}
+          :root[data-theme=dark]{--bg:#111;--btn:#37474f;--on:#78909c;--fg:#eee}
+          html,body{margin:0;height:100%;overscroll-behavior:none;touch-action:none;-webkit-touch-callout:none;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;overflow:hidden}
+          html{--ph:clamp(150px,24vh,230px)}
+          #w{position:fixed;left:0;right:0;top:0;bottom:var(--ph);background:#000}
+          canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+          #p{position:fixed;left:0;right:0;bottom:0;height:var(--ph);display:grid;grid-template-columns:1.3fr .7fr auto;gap:14px;align-items:stretch;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));box-sizing:border-box;background:#0b0b0b;touch-action:none}
+          .g{display:flex;gap:10px}.v{display:flex;flex-direction:column;gap:10px}.g button,.v button{flex:1}
+          button{-webkit-tap-highlight-color:transparent;padding:0;border:2px solid #546e7a;border-radius:20px;background:linear-gradient(#455a64,#263238);color:#eceff1;font-size:36px;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 5px 0 #0d1519}
+          button.f{height:100%;aspect-ratio:1;align-self:center;border-radius:50%;border-color:#ff8a80;background:linear-gradient(#ef5350,#b71c1c);font-size:20px;font-weight:700;letter-spacing:1px;box-shadow:0 5px 0 #4a0d0d}
+          button.on{transform:translateY(4px);box-shadow:0 1px 0 #0d1519;filter:brightness(1.6)}
+          </style></head><body>
+          <div id="w"><canvas id="c" width="160" height="200"></canvas></div>
+          <div id="p"><div class="g"><button data-k="l">◀</button><button data-k="r">▶</button></div><div class="v"><button data-k="u">▲</button><button data-k="d">▼</button></div><button data-k="f" class="f">FOGO</button></div>
+          <script>
+          // Port do River Raid (lógica do disassembly de T. Jentzsch). Arte própria, simplificada.
+          const m1=n=>(0xFF<<(8-n))&255,m2=k=>(1<<k)-1,mem=new Array(512).fill(0),bp=Array(15).fill(0);
+          (()=>{let p=256;for(let n=1;n<8;n++)mem[p++]=m1(n);
+          for(let n=8;n>=3;n--){bp[n]=p-256;for(let i=0;i<16;i++)mem[p++]=m1(n);for(let k=n-1;k>=1;k--)mem[p++]=m1(k);for(let k=2;k<=n-2;k++)mem[p++]=m1(k)}
+          bp[2]=p-256;for(let i=0;i<16;i++)mem[p++]=m1(2);bp[1]=p-256;for(let i=0;i<16;i++)mem[p++]=m1(1);
+          p=19;for(let k=1;k<=5;k++)mem[p++]=m2(k);
+          for(let id=14;id>=9;id--){const k=id-8;bp[id]=p;for(let i=0;i<16;i++)mem[p++]=m2(k);if(id>9){for(let j=k-1;j>=1;j--)mem[p++]=m2(j);p+=8;for(let j=1;j<=k-2;j++)mem[p++]=m2(j)}}})();
+          const B=Array.from({length:6},()=>({f:0,x:0,s:0,id:0,p1:0,p2:0}));
+          let lvl,sb,bpart,pid,ppid,pfs,sEnd,off,posLo,vw,diff,rlo,rhi,sLo,sHi,sLo2,sHi2,gm,lives,score,px,sx,dx,sy,refl,mv,fh,fl,mx,my,bex,js,fc,r8,L,R,U,D,FIRE,pF=false,tk=0;
+          const SPT=[143,141,7,10,132,13,128,18,124,22,120,26,116,30,112],ANI=[0,2,3,0,4,6,5],SC=[0,0,0,0,100,60,60,30,500,0,80],EN=[7,5,7,5,4,7,5,5];
+          function nr(){const a=((rhi<<3)&255)^rhi,c=a>>7&1,lc=rlo>>7&1;rlo=((rlo<<1)|c)&255;rhi=((rhi<<1)|lc)&255}
+          function respawn(){sb=17;bpart=1;pid=12;ppid=0;pfs=0;sEnd=0;off=0;posLo=0;for(const b of B){b.f=1|(lvl&1?4:0);b.x=0;b.s=0;b.id=0;b.p1=bp[8];b.p2=bp[12]}B[5].f|=128;rlo=sLo;rhi=sHi}
+          function save(){const x=lvl>=48?46:lvl;sLo2=sLo;sHi2=sHi;sLo=rlo;sHi=rhi;lvl=x+1}
+          function sid(a){pid=a;bpart=2}
+          function tog(){pfs=(pfs&128)?128:64;sid(0)}
+          function pick(){const x0=sb-1;if(!x0){pfs=0;return sid(12)}if(lvl&1)return sid(7);
+          if(x0-1==0){if(pfs==192)return tog();pfs=0}else{const t=((pfs<<1)&255)^pfs;if(t&128)pfs=(pfs&64)?192:0;else if(!(rlo&0x30))return tog()}
+          let y=14,a=rlo&15;if(a<2)a+=2;if(pfs&128)y=13;if(vw)y=8;sid(a<y?a:y)}
+          const pg=x=>x==0||x>=9?0:1;
+          function lp(t,a,x){t.f|=(pfs&128)?[0,2,1,3][a]:a;return(bp[x]+diff)&255}
+          function place(t){const p=ppid,n=pid;let x=p,v1=false,ptr=0;diff=(p-n)&255;
+          if(p<n){diff=(diff+1)&255;x=n;if(p>=8)ptr=7;else if(n<9)v1=true;else ptr=p}else{if(diff)diff=(diff-1)&255;if(p<9)v1=true;else ptr=n>=8?7:14-n}
+          if(v1){t.p1=lp(t,pg(x),x);t.p2=0}else{t.p1=ptr;t.p2=lp(t,(pg(x)<<1)|1,x)}
+          if(pfs&128){const q=t.p1;t.p1=t.p2;t.p2=q}}
+          function cpx(x){const a0=(x+1)&255;let y=a0>>4,a=y+(a0&15);if(a>=15){a-=15;y++}a^=7;return[y,(a<<4)&255]}
+          function end(t,y,a){t.id=y;const[c,f]=cpx(a);t.x=c;t.s=f|t.s}
+          function inv(t,y,a){if(y!=10)t.s|=8;end(t,y,a)}
+          function sdir(t,y,a){(rlo&128)?inv(t,y,a):end(t,y,a)}
+          function cp(t,y,a){end(t,y,(a+2+vw)&255)}
+          function skip(t,y,a){let c=y>=10?1:0,v=a-9-(1-c);c=v>=0?1:0;a=v&255;v=a-vw-(1-c);c=v>=0?1:0;a=v&255;if(t.s)a=(a-10-(1-c))&255;inv(t,y,a)}
+          function house(t){const x=Math.min(pid,ppid);t.s=5;let a;if(lvl&1){a=(rlo&31)+9;if(a>=25)a+=93}else{a=SPT[x];if((pfs&128)&&x!=0)a=71}sdir(t,9,a)}
+          function ef(t,y){if(y==7)t.s=5;let mxx;
+          if(pid==ppid){mxx=pid;if(lvl&1){const base=t.s==0?106:97,lim=(base-vw)&255,p=(rlo&63)+46+vw;return sdir(t,y,p<lim?p:lim)}}else mxx=Math.max(pid,ppid);
+          const isl=pfs&128;if((isl?10:13)<mxx&&y==7){t.s=0;y=6}
+          const m4=(mxx<<2)&255;
+          if(m4&&isl){const a=(80-m4)&255;if(!(rlo&128))skip(t,y,a);else cp(t,y,80+m4)}else{const a=m4+16;if(rlo&128)skip(t,y,(416-a)&255);else cp(t,y,a)}}
+          function obj(t){if(t.f&128){t.s=7;return end(t,8,63)}if(sb+bpart>=18)return house(t);
+          if(((63-lvl)<<1)<rhi)return ef(t,EN[rhi&(lvl>=3?7:1)]);if(!(rlo&64))return ef(t,10);house(t)}
+          function gen(){off=0;vw=lvl<5?6:0;for(let i=0;i<5;i++)Object.assign(B[i],B[i+1]);const t=B[5];t.s=0;t.f&=4;ppid=pid;
+          if(--bpart==0){if(--sb==0){save();sb=16}nr();pick()}else{if(sb-1==0){sEnd=0;t.f=(lvl&1)?128:132}nr()}
+          place(t);obj(t)}
+          function adv(v){for(let n=0;n<2;n++){let inc;if(v>=254)inc=true;else{const s=v+posLo;posLo=s&255;inc=s>255}if(inc&&++off>=32)gen()}}
+          // playfield
+          function pfb(yb){const q=yb+off,k=Math.min(q>>5,5),t=31-q%32;let kk=k,s;if(t>=3)s=t-3;else{kk=k+1;s=29+t}if(kk>5)kk=5;const e=15-(s>>1),b=B[kk];return[mem[((b.f&1)<<8)+b.p1+e],mem[(((b.f>>1)&1)<<8)+b.p2+e]]}
+          function lm(yb){const[p1,p2]=pfb(yb);let m=15;for(let c=4;c<12;c++)if(p1>>(7-(c-4))&1)m|=1<<c;for(let c=12;c<20;c++)if(p2>>(c-12)&1)m|=1<<c;return m}
+          const sol=(m,i)=>m>>(i<20?i:39-i)&1;
+          function pfHit(yb,x0,x1){if(yb<0||yb>=160)return false;const m=lm(yb),c0=Math.max(x0,0)>>2,c1=Math.min(x1,159)>>2;for(let i=c0;i<=c1;i++)if(sol(m,i))return true;return false}
+          const RW={4:[10,15],5:[6,17],6:[6,17],7:[6,13],8:[0,21],9:[2,21],10:[0,23]},RR=Object.assign({1:[8,15],2:[6,17],3:[8,15]},RW);
+          const ox=b=>15*b.x+(((b.s>>4)&15)^7)-1,ow=s=>({5:16,7:32,1:24})[s&7]||8;
+          function detect(){const h={ce:-1,pc:-1,me:-1,mp:-1},j0=px+1,j1=px+7;
+          for(let y=5;y<=17;y++)if(pfHit(y,j0,j1)){h.pc=0;break}
+          const ma=my<=161,m0=my-1,m1_=my+6;if(ma)for(let y=m0;y<=m1_;y++)if(pfHit(y,mx,mx)){h.mp=0;break}
+          for(let k=5;k>=0;k--){const b=B[k],r=RW[b.id];if(!r)continue;const x0=ox(b),x1=x0+ow(b.s)-1,y0=k*32-off+r[0],y1=k*32-off+r[1];if(y1<0||y0>=160)continue;
+          if(x0<=j1&&j0<=x1&&y0<=17&&5<=y1)h.ce=k;if(ma&&x0<=mx&&mx<=x1&&y0<=m1_&&m0<=y1)h.me=k;
+          if(b.id>=5&&b.id<=7)for(let y=Math.max(y0,0);y<=Math.min(y1,159);y++)if(pfHit(y,x0,x1)){b.f|=32;break}}
+          return h}
+          // inimigos
+          function xm(b){let y=b.x,a=((b.s>>4)&15)^7;if(!(b.s&8)){a++;if(a>=15){a-=15;y++}if(y>=10&&a>=10){y=0;a=0}b.x=y}else{if(a>=1)a--;else{a=14;y--;if(y<0){y=10;a=9}b.x=y}}b.s=(((a^7)<<4)&240)|(b.s&15)}
+          function mv1(b,y){if(y==4)return xm(b);if(y<4||y>=8||(fc&1))return;const f=b.f;if(!(f&64))return;if(f&32){if(!(f&16)){b.s^=8;b.f=f|16}}else b.f=f&~16;xm(b)}
+          // jogo
+          function loose(){const t=B[5];if((B[0].f^t.f)&4){if(sEnd){if(t.f&128)save()}else if(!(t.f&128)){let x=lvl-1;if(x==46)x=48;lvl=x;sLo=sLo2;sHi=sHi2}}gm=0xDF;my=180;sfx(2)}
+          function addScore(id){const p=SC[id];if(!p)return;const o=score;score+=p;if(Math.floor(score/1e4)>Math.floor(o/1e4)&&lives!=9)lives=lives<0?1:lives+1;if(score>=1e6){score=999990;lives=-1;loose()}}
+          function expl(i,n){const b=B[i],o=b.id;b.id=n;if(o==8){bex=23;b.s=0xE1;b.x=4;sEnd++}addScore(o);my=180;sfx(o==8?3:4)}
+          function jet(){const j=js;if(((j&12)^12)==0){dx=0;sx=0;mv=false;return}mv=true;let c=false;const t=dx+8;if(t>255)c=true;else dx=t;const a0=j&8;refl=a0;
+          if(a0){if(c){px--;sx=a0}else{const s=sx-dx;if(s>=0)sx=s;else{px--;sx=s&255}}}else{if(c){px++;sx=0}else{let a=sx;if(j&128)a=255;const sum=a+dx;if(sum>255)px++;sx=sum&255}}}
+          function spd(){if(!(js&1)){if(sy+2<=255)sy+=2}else if(!(js&2)){if(sy>=65)sy-=2}else if(sy<128)sy+=2;else if(sy!=128)sy-=2}
+          function run(h){if(h.ce>=0){const id=B[h.ce].id;if(id>=4){if(id>8){sfx(5);const t=fh+2;if(t>255){fh=255;fl=255}else fh=t}else{if(id==8)sEnd++;loose();expl(h.ce,2);return}}}
+          if(h.pc>=0){loose();return}
+          const s=fl-32;if(s>=0)fl=s;else if(fh==0){loose();return}else{fh--;fl=s&255}
+          jet();spd();if(h.me>=0&&B[h.me].id>=4){expl(h.me,1);return}
+          if(h.mp>=0)my=180;else if(my<=161){my+=6;mx=px+5}else if(FIRE){mx=px+5;my=13;sfx(1)}else my=180}
+          function respawnG(){respawn();px=76;sx=0;dx=0;sy=254;fh=255;fl=255;my=180;bex=0;mv=false;refl=0}
+          function over(){if(gm==255)return;if(--gm>=128)return;if(lives==-1){gm=255;fc=255;return}respawnG()}
+          function life(){lives=lives==-2?3:lives==1?-1:lives>1?lives-1:lives}
+          function upd(){fc=(fc-1)&255;if(bex>0)bex--;const h=gm==0?detect():{ce:-1,pc:-1,me:-1,mp:-1};
+          const a=((r8<<3)&255)^r8;r8=((r8<<1)|(a>>7&1))&255;
+          if(!(fc&15)){let q=r8&7;if(q>=5)q-=5;B[q].f|=64}
+          for(let x=5;x>=0;x--){const b=B[x];let y=b.id;if(y<7){if(!((y<4?15:1)&fc))y=b.id=ANI[y]}if(gm==0&&(lvl>>1)!=0)mv1(b,y);b.f&=~32}
+          const bits=(R?0:8)|(L?0:4)|(D?0:2)|(U?0:1);js=((js<<4)|bits)&255;if((bits!=15||FIRE)&&gm==48){sy=64;gm=0}
+          if(gm==0)run(h);else if(gm>=128)over();else if(gm>=49){if(gm==49)life();gm--}
+          if(gm<128&&gm!=48)adv(sy)}
+          function init(){lvl=1;sLo=0x14;sHi=0xA8;sLo2=0;sHi2=0;score=0;lives=-2;gm=128;px=76;sx=0;dx=0;sy=254;fh=255;fl=255;mx=0;my=180;bex=0;js=255;fc=0;r8=1;mv=false;refl=0;respawn()}
+          // sprites (pixel-art própria, X = pixel)
+          const JET=['...XX...','...XX...','..XXXX..','..XXXX..','..XXXX..','.XXXXXX.','XXXXXXXX','XXXXXXXX','XX.XX.XX','X..XX..X','...XX...','..XXXX..','..X..X..'];
+          const HC=['#ff9a2a','#18c4dc','#18c4dc','#18c4dc','#18c4dc','#18c4dc'],HB=['...XX...','..XXXXXX','XXXXXXX.','..XXXX..','..X..X..'];
+          const SP={4:[['...XX...','XXXXXXXX','..XXXX..'],'#4a90e2'],5:[['XXXXXXXX'].concat(HB),HC],6:[['..XXXX..'].concat(HB),HC],
+          7:[['......XXXX......','......XXXX......','XXXXXXXXXXXXXXXX','.XXXXXXXXXXXXXX.'],['#c06a20','#c06a20','#3a6fb0','#3a6fb0']],
+          9:[['.......XX.......','.....XXXXXX.....','...XXXXXXXXXX...','.XXXXXXXXXXXXXX.','.XXXXXXXXXXXXXX.','.XX.XXXXXXXX.XX.','.XX.XXXXXXXX.XX.','.XXXXXXXXXXXXXX.','.XXXXXXXXXXXXXX.','.XXXXXXXXXXXXXX.'],['#b5651d','#b5651d','#b5651d','#b5651d','#c8c8c8','#c8c8c8','#c8c8c8','#c8c8c8','#c8c8c8','#c8c8c8']]};
+          function spr(c,rows,cl,x,y,h,fl){const rh=h/rows.length,W=rows[0].length;rows.forEach((r,j)=>{c.fillStyle=Array.isArray(cl)?cl[j]:cl;for(let i=0;i<W;i++)if(r[i]=='X')c.fillRect(x+(fl?W-1-i:i),y+Math.floor(j*rh),1,Math.ceil(rh))})}
+          // desenho
+          const cx=document.getElementById('c').getContext('2d'),COL={1:'#ff8f00',2:'#ff8f00',3:'#ff8f00',4:'#90caf9',5:'#00e5ff',6:'#00e5ff',7:'#37474f',8:'#b86b2b',9:'#8d6e63',10:'#e53935'};
+          function draw(){const c=cx;c.setTransform(1,0,0,1,0,-30);c.fillStyle='#000';c.fillRect(0,30,160,200);c.fillStyle=bex>0&&(bex&1)?'#8b1a1a':'#1f4fbf';c.fillRect(0,30,160,160);
+          for(let yb=0;yb<160;yb++){const q=yb+off,b=B[Math.min(q>>5,5)],t=31-q%32;let col=(b.f&4)?'#4caf50':'#2e7d32';if((b.f&128)&&t>=8)col=(t==20||t==21)?'#ffd600':'#5a5a5a';
+          c.fillStyle=col;const m=lm(yb),y=189-yb;let i=0;while(i<40){if(sol(m,i)){let j=i;while(j<39&&sol(m,j+1))j++;c.fillRect(i*4,y,(j-i+1)*4,1);i=j+1}else i++}}
+          for(let k=0;k<6;k++){const b=B[k],id=b.id,r=RR[id];if(!id||!r)continue;const x0=ox(b),w=ow(b.s),y0=k*32-off+r[0],y1=k*32-off+r[1];
+          if(SP[id])spr(c,SP[id][0],SP[id][1],x0,189-y1,y1-y0+1,b.s&8);else{c.fillStyle=COL[id];c.fillRect(x0,189-y1,w,y1-y0+1)}
+          if(id==10){c.fillStyle='#eee';for(let i=4;i<24;i+=8)c.fillRect(x0,189-(y0+i+3),w,4)}
+          if(id==8){c.fillStyle='#6d4c41';c.fillRect(x0,189-y1,w,3);c.fillRect(x0,189-y0-2,w,3)}}
+          if(my<=161){c.fillStyle='#fff';c.fillRect(mx,189-(my+6),1,8)}
+          if(gm>128&&gm<=223){const r=(224-gm)/8+2;for(let i=0;i<10;i++){c.fillStyle=i%2?'#ff8f00':'#ffe000';c.fillRect(px+4+Math.cos(tk*.4+i*2.1)*r-1,178+Math.sin(tk*.4+i*2.1)*r-1,3,3)}}
+          else if(gm==0||gm==48){spr(c,JET,'#ffe000',px,172,13,0);c.fillStyle='rgba(0,0,0,0)';c.beginPath();c.moveTo(px+4,172);c.lineTo(px+8,182);c.lineTo(px+5,183);c.lineTo(px+5,185);c.lineTo(px+3,185);c.lineTo(px+3,183);c.lineTo(px,182);c.fill()}
+          c.fillStyle='#6e6e6e';c.fillRect(0,190,160,40);c.fillStyle='#e8d020';c.textAlign='center';c.font='bold 14px monospace';c.fillText(String(score).padStart(6,'0'),80,204);const fq=(fh*256+fl)/65535;c.fillStyle='#000';c.fillRect(20,210,120,8);c.fillStyle='#e8d020';c.fillRect(20,208,2,12);c.fillRect(79,208,2,12);c.fillRect(138,208,2,12);c.fillRect(20+118*fq-1,207,4,14);c.font='bold 8px monospace';c.fillText('E',12,218);c.fillText('F',148,218);c.font='7px monospace';c.fillText((lives>=0?lives+'  ':'')+'ACTIVISION © 1982',80,227);c.textAlign='left';c.fillStyle='#fff';
+          c.font='9px monospace';c.fillText(lives>=0?'VIDAS '+lives:'ÚLTIMA VIDA',92,12);
+          c.fillStyle='#444';c.fillRect(14,19,132,7);const f=(fh*256+fl)/65535;c.fillStyle=f<.25?'#e53935':'#fdd835';c.fillRect(14,19,132*f,7);
+          c.fillStyle='#fff';c.fillText('E',4,26);c.fillText('F',150,26);
+          if(!started){c.textAlign='center';c.fillStyle='#fff';c.font='bold 16px monospace';c.fillText('RIVER RAID',80,95);c.font='9px monospace';c.fillText('TOQUE PARA JOGAR',80,115);c.textAlign='left'}const msg=started&&gm==48?'TOQUE PARA COMEÇAR':gm==255?'FIM  –  TOQUE EM FOGO':'';if(msg){c.textAlign='center';c.font='bold 10px monospace';c.fillText(msg,80,110);c.textAlign='left'}}
+          // áudio (Web Audio, aproximação dos efeitos do TIA; o original não tem música)
+          let AC,NB,eng,eF,eG,started=0,rf=0;
+          function aud(){if(AC){if(AC.resume)AC.resume();return}AC=new(window.AudioContext||window.webkitAudioContext)();const n=AC.sampleRate,b=AC.createBuffer(1,n,n),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;NB=b;eng=AC.createBufferSource();eng.buffer=b;eng.loop=true;eF=AC.createBiquadFilter();eF.type='lowpass';eG=AC.createGain();eG.gain.value=0;eng.connect(eF);eF.connect(eG);eG.connect(AC.destination);eng.start()}
+          function noise(dur,vol,f0,f1){if(!AC)return;const s=AC.createBufferSource();s.buffer=NB;const f=AC.createBiquadFilter(),g=AC.createGain(),t=AC.currentTime;f.type='lowpass';f.frequency.setValueAtTime(f0,t);f.frequency.exponentialRampToValueAtTime(f1,t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(f);f.connect(g);g.connect(AC.destination);s.start(t);s.stop(t+dur)}
+          function tone(f0,f1,dur,vol,ty){if(!AC)return;const o=AC.createOscillator(),g=AC.createGain(),t=AC.currentTime;o.type=ty||'square';o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+dur)}
+          function sfx(k){if(!AC)return;if(k==1)tone(1400,300,.22,.12);else if(k==2)noise(1.2,.5,2500,120);else if(k==3)noise(1.0,.6,3500,100);else if(k==4)noise(.45,.4,3000,200);else if(k==5&&tk-rf>6){rf=tk;tone(900,1100,.08,.1)}}
+          function snd(){if(!AC)return;let g=0;if(gm==0){g=[4,4,7,5][js&3]/7*.16;eng.playbackRate.value=.35+sy/255*1.1;eF.frequency.value=300+sy*5;if(fh<64&&(tk&15)==0)tone(300+fh*8,300+fh*8,.09,.12,'square')}eG.gain.value=g}
+          // entrada e loop
+          const K={},btns=[...document.querySelectorAll('button')],PN=document.getElementById('p');
+          function tch(e){e.preventDefault();aud();started=1;const on={};for(const t of e.touches){const el=document.elementFromPoint(t.clientX,t.clientY),b=el&&el.closest?el.closest('button'):null;if(b)on[b.dataset.k]=1}
+          btns.forEach(b=>{const k=b.dataset.k,v=!!on[k];if(v&&!K[k]&&navigator.vibrate)navigator.vibrate(8);K[k]=v;b.classList.toggle('on',v)})}
+          ['touchstart','touchmove','touchend','touchcancel'].forEach(n=>PN.addEventListener(n,tch,{passive:false}));
+          PN.oncontextmenu=e=>e.preventDefault();
+          document.getElementById('w').addEventListener('touchstart',()=>{aud();started=1},{passive:true});
+          const KM={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',' ':'f'};addEventListener('keydown',e=>{if(KM[e.key])K[KM[e.key]]=true});addEventListener('keyup',e=>{if(KM[e.key])K[KM[e.key]]=false});
+          function tick(){L=K.l;R=K.r;U=K.u;D=K.d;FIRE=K.f;if(gm==255&&FIRE&&!pF)init();pF=!!FIRE;upd();snd();tk++}
+          let last=0,acc=0;function loop(t){if(!last)last=t;acc+=(t-last)/1000;last=t;if(acc>.25)acc=.25;while(acc>=1/60){tick();acc-=1/60}draw();requestAnimationFrame(loop)}
+          init();requestAnimationFrame(loop);
+          </script></body></html>
+          EOF
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+            repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+            repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+            repositories { google(); mavenCentral() }
+          }
+          rootProject.name = 'RiverRaid'
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=false
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'com.riverraid.port'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'com.riverraid.port'
+              minSdk 21
+              targetSdk 34
+              versionCode 1
+              versionName '1.0'
+            }
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_1_8
+              targetCompatibility JavaVersion.VERSION_1_8
+            }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application
+                android:label="River Raid"
+                android:allowBackup="true"
+                android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+              <activity
+                  android:name=".MainActivity"
+                  android:exported="true"
+                  android:screenOrientation="portrait"
+                  android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/riverraid/port/MainActivity.java <<'EOF'
+          package com.riverraid.port;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+
+          public class MainActivity extends Activity {
+            private WebView web;
+
+            @Override
+            protected void onCreate(Bundle state) {
+              super.onCreate(state);
+              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+              web = new WebView(this);
+              WebSettings s = web.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setMediaPlaybackRequiresUserGesture(false);
+              web.setBackgroundColor(0xFF000000);
+              web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+              web.setLongClickable(false);
+              web.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override public boolean onLongClick(View v) { return true; }
+              });
+              setContentView(web);
+              web.loadUrl("file:///android_asset/index.html");
+            }
+
+            @Override
+            public void onWindowFocusChanged(boolean hasFocus) {
+              super.onWindowFocusChanged(hasFocus);
+              if (hasFocus) {
+                getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+              }
+            }
+
+            @Override protected void onPause() { super.onPause(); web.onPause(); }
+            @Override protected void onResume() { super.onResume(); web.onResume(); }
+          }
+          EOF
+
+      - name: Compilar o APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Publicar o APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiverRaid-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
